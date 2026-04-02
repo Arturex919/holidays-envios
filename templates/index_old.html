@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Holidays Envios - Sistema de Envío SMS</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+    <div class="container">
+        <!-- Header -->
+        <header class="header">
+            <h1>Holidays Envios</h1>
+            <p class="subtitle">Sistema de Envío SMS Automático</p>
+        </header>
+
+        <!-- Estado de conexión -->
+        <div class="status-bar" id="status-bar">
+            <div class="status-item">
+                <span class="status-label">Dispositivo:</span>
+                <span class="status-value" id="device-status">Verificando...</span>
+            </div>
+            <div class="status-item">
+                <span class="status-label">Estado:</span>
+                <span class="status-value" id="sender-status">Listo</span>
+            </div>
+        </div>
+
+        <!-- Panel principal -->
+        <div class="main-panel">
+            <!-- Sección de archivo -->
+            <section class="section">
+                <h2>Subir Archivo de Contactos</h2>
+                <div class="upload-area" id="upload-area">
+                    <input type="file" id="file-input" accept=".csv,.xlsx,.xls" hidden>
+                    <div class="upload-content">
+                        <span class="upload-icon">+</span>
+                        <p>Arrastra tu archivo aquí o haz clic para seleccionar</p>
+                        <p class="upload-hint">Formatos: CSV, XLSX, XLS</p>
+                    </div>
+                </div>
+                <div class="file-info" id="file-info" style="display: none;">
+                    <span id="file-name"></span>
+                    <button class="btn-small" id="clear-file">Limpiar</button>
+                </div>
+            </section>
+
+            <!-- Sección de mensaje -->
+            <section class="section">
+                <h2>Componer Mensaje</h2>
+                <div class="form-group">
+                    <label for="subject">Asunto (opcional):</label>
+                    <input type="text" id="subject" placeholder="Asunto del mensaje">
+                </div>
+                <div class="form-group">
+                    <label for="body">Mensaje: <span class="required">*</span></label>
+                    <textarea id="body" rows="4" placeholder="Escribe tu mensaje aquí..." required></textarea>
+                    <span class="char-count"><span id="char-count">0</span> caracteres</span>
+                </div>
+                <button class="btn-secondary" id="preview-btn">Vista Previa</button>
+            </section>
+
+            <!-- Vista previa -->
+            <section class="section" id="preview-section" style="display: none;">
+                <h2>Vista Previa de Contactos</h2>
+                <div class="preview-stats">
+                    <div class="stat-box valid">
+                        <span class="stat-number" id="valid-count">0</span>
+                        <span class="stat-label">Válidos</span>
+                    </div>
+                    <div class="stat-box invalid">
+                        <span class="stat-number" id="invalid-count">0</span>
+                        <span class="stat-label">Inválidos</span>
+                    </div>
+                    <div class="stat-box total">
+                        <span class="stat-number" id="total-count">0</span>
+                        <span class="stat-label">Total</span>
+                    </div>
+                </div>
+                <div class="table-container">
+                    <table id="preview-table">
+                        <thead>
+                            <tr>
+                                <th>#</th>
+                                <th>Teléfono</th>
+                                <th>Mensaje</th>
+                            </tr>
+                        </thead>
+                        <tbody id="preview-body">
+                        </tbody>
+                    </table>
+                </div>
+                <div class="errors-list" id="errors-list" style="display: none;">
+                    <h3>Errores</h3>
+                    <ul id="errors-ul"></ul>
+                </div>
+            </section>
+
+            <!-- Sección de envío -->
+            <section class="section" id="send-section" style="display: none;">
+                <h2>Enviar Mensajes</h2>
+                <div class="form-group">
+                    <label for="campaign-name">Nombre de Campaña:</label>
+                    <input type="text" id="campaign-name" placeholder="Mi Campaña">
+                </div>
+                <div class="send-controls">
+                    <button class="btn-primary" id="send-btn">Iniciar Envío</button>
+                    <button class="btn-danger" id="stop-btn" style="display: none;">Detener Envío</button>
+                </div>
+            </section>
+
+            <!-- Sección de progreso -->
+            <section class="section" id="progress-section" style="display: none;">
+                <h2>Progreso de Envío</h2>
+                <div class="progress-container">
+                    <div class="progress-bar">
+                        <div class="progress-fill" id="progress-fill"></div>
+                    </div>
+                    <span class="progress-text" id="progress-text">0%</span>
+                </div>
+                <div class="live-stats">
+                    <div class="stat-box sent">
+                        <span class="stat-number" id="sent-count">0</span>
+                        <span class="stat-label">Enviados</span>
+                    </div>
+                    <div class="stat-box failed">
+                        <span class="stat-number" id="failed-count">0</span>
+                        <span class="stat-label">Fallidos</span>
+                    </div>
+                    <div class="stat-box pending">
+                        <span class="stat-number" id="pending-count">0</span>
+                        <span class="stat-label">Pendientes</span>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Sección de resultados -->
+            <section class="section" id="results-section" style="display: none;">
+                <h2>Resultados</h2>
+                <div class="filter-controls">
+                    <button class="filter-btn active" data-filter="all">Todos</button>
+                    <button class="filter-btn" data-filter="sent">Enviados</button>
+                    <button class="filter-btn" data-filter="failed">Fallidos</button>
+                    <button class="filter-btn" data-filter="pending">Pendientes</button>
+                </div>
+                <div class="table-container">
+                    <table id="results-table">
+                        <thead>
+                            <tr>
+                                <th>#</th>
+                                <th>Teléfono</th>
+                                <th>Estado</th>
+                                <th>Fecha</th>
+                                <th>Error</th>
+                            </tr>
+                        </thead>
+                        <tbody id="results-body">
+                        </tbody>
+                    </table>
+                </div>
+                <button class="btn-secondary" id="new-campaign-btn">Nueva Campaña</button>
+            </section>
+        </div>
+
+        <!-- Footer -->
+        <footer class="footer">
+            <p>Holidays Envios - Envío de SMS Automático</p>
+            <p class="warning">Advertencia: El envío masivo de SMS puede resultar en bloqueos por parte de operadores. Use responsablemente.</p>
+        </footer>
+    </div>
+
+    <!-- Modal de carga -->
+    <div class="modal" id="loading-modal" style="display: none;">
+        <div class="modal-content">
+            <div class="spinner"></div>
+            <p id="loading-text">Cargando...</p>
+        </div>
+    </div>
+
+    <!-- Toast notifications -->
+    <div class="toast-container" id="toast-container"></div>
+
+    <script src="{{ url_for('static', filename='js/app.js') }}"></script>
+</body>
+</html>
