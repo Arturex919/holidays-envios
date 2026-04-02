@@ -3,183 +3,313 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Holidays Envios - Sistema de Envío SMS</title>
+    <title>Holidays Envios | SMS Premium Dashboard</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
 </head>
 <body>
-    <div class="container">
-        <!-- Header -->
-        <header class="header">
-            <h1>Holidays Envios</h1>
-            <p class="subtitle">Sistema de Envío SMS Automático</p>
-        </header>
-
-        <!-- Estado de conexión -->
-        <div class="status-bar" id="status-bar">
-            <div class="status-item">
-                <span class="status-label">Dispositivo:</span>
-                <span class="status-value" id="device-status">Verificando...</span>
+    <div class="app-wrapper">
+        <aside class="sidebar">
+            <div class="logo-container">
+                <div class="logo-icon">H</div>
+                <span class="logo-text">Holidays<span>Envios</span></span>
             </div>
-            <div class="status-item">
-                <span class="status-label">Estado:</span>
-                <span class="status-value" id="sender-status">Listo</span>
+            
+            <nav class="nav-menu">
+                <div class="nav-item active" id="nav-dashboard">
+                    <span class="nav-icon">📊</span>
+                    <span>Dashboard</span>
+                </div>
+                <div class="nav-item" id="nav-history">
+                    <span class="nav-icon">🕒</span>
+                    <span>Historial</span>
+                </div>
+                <div class="nav-item" id="nav-settings">
+                    <span class="nav-icon">⚙️</span>
+                    <span>Ajustes</span>
+                </div>
+            </nav>
+
+            <div class="sidebar-status">
+                <div class="status-card">
+                    <div class="status-header">
+                        <span class="pulse-icon" id="adb-pulse"></span>
+                        <span id="device-status-text">Buscando dispositivo...</span>
+                    </div>
+                    <div class="status-detail" id="device-id-text">-</div>
+                </div>
             </div>
-        </div>
+        </aside>
 
-        <!-- Panel principal -->
-        <div class="main-panel">
-            <!-- Sección de archivo -->
-            <section class="section">
-                <h2>Subir Archivo de Contactos</h2>
-                <div class="upload-area" id="upload-area">
-                    <input type="file" id="file-input" accept=".csv,.xlsx,.xls" hidden>
-                    <div class="upload-content">
-                        <span class="upload-icon">+</span>
-                        <p>Arrastra tu archivo aquí o haz clic para seleccionar</p>
-                        <p class="upload-hint">Formatos: CSV, XLSX, XLS</p>
+        <main class="main-content">
+            <header class="top-header">
+                <div class="header-info">
+                    <h1>SMS Automation</h1>
+                    <p id="current-date"></p>
+                </div>
+                <div class="header-actions">
+                    <div class="connection-pill" id="sender-status-pill">
+                        <span class="pill-dot"></span>
+                        <span id="sender-status">Sistema Listo</span>
                     </div>
                 </div>
-                <div class="file-info" id="file-info" style="display: none;">
-                    <span id="file-name"></span>
-                    <button class="btn-small" id="clear-file">Limpiar</button>
-                </div>
-            </section>
+            </header>
 
-            <!-- Sección de mensaje -->
-            <section class="section">
-                <h2>Componer Mensaje</h2>
-                <div class="form-group">
-                    <label for="subject">Asunto (opcional):</label>
-                    <input type="text" id="subject" placeholder="Asunto del mensaje">
-                </div>
-                <div class="form-group">
-                    <label for="body">Mensaje: <span class="required">*</span></label>
-                    <textarea id="body" rows="4" placeholder="Escribe tu mensaje aquí..." required></textarea>
-                    <span class="char-count"><span id="char-count">0</span> caracteres</span>
-                </div>
-                <button class="btn-secondary" id="preview-btn">Vista Previa</button>
-            </section>
+            <!-- Vista del Dashboard (Principal) -->
+            <div id="dashboard-view">
+                <div class="dashboard-grid">
+                <!-- Panel de Composición -->
+                <div class="glass-card compose-card">
+                    <div class="card-header">
+                        <h2>Nueva Campaña</h2>
+                    </div>
+                    
+                    <div class="card-body">
+                        <!-- Upload Area -->
+                        <div class="upload-zone" id="upload-area">
+                            <input type="file" id="file-input" accept=".csv,.xlsx,.xls" hidden>
+                            <div class="upload-icon-wrapper">
+                                <span class="upload-svg">📤</span>
+                            </div>
+                            <h3>Subir audiencia</h3>
+                            <p>Arrastra CSV o Excel aquí</p>
+                            <span class="file-format-badge">CSV, XLSX, XLS</span>
+                        </div>
 
-            <!-- Vista previa -->
-            <section class="section" id="preview-section" style="display: none;">
-                <h2>Vista Previa de Contactos</h2>
-                <div class="preview-stats">
-                    <div class="stat-box valid">
-                        <span class="stat-number" id="valid-count">0</span>
-                        <span class="stat-label">Válidos</span>
-                    </div>
-                    <div class="stat-box invalid">
-                        <span class="stat-number" id="invalid-count">0</span>
-                        <span class="stat-label">Inválidos</span>
-                    </div>
-                    <div class="stat-box total">
-                        <span class="stat-number" id="total-count">0</span>
-                        <span class="stat-label">Total</span>
-                    </div>
-                </div>
-                <div class="table-container">
-                    <table id="preview-table">
-                        <thead>
-                            <tr>
-                                <th>#</th>
-                                <th>Teléfono</th>
-                                <th>Mensaje</th>
-                            </tr>
-                        </thead>
-                        <tbody id="preview-body">
-                        </tbody>
-                    </table>
-                </div>
-                <div class="errors-list" id="errors-list" style="display: none;">
-                    <h3>Errores</h3>
-                    <ul id="errors-ul"></ul>
-                </div>
-            </section>
+                        <div class="file-selected-box hidden" id="file-info">
+                            <div class="file-info-icon">📄</div>
+                            <div class="file-info-text">
+                                <span id="file-name">archivo.csv</span>
+                            </div>
+                            <button class="icon-btn-delete" id="clear-file">✕</button>
+                        </div>
 
-            <!-- Sección de envío -->
-            <section class="section" id="send-section" style="display: none;">
-                <h2>Enviar Mensajes</h2>
-                <div class="form-group">
-                    <label for="campaign-name">Nombre de Campaña:</label>
-                    <input type="text" id="campaign-name" placeholder="Mi Campaña">
-                </div>
-                <div class="send-controls">
-                    <button class="btn-primary" id="send-btn">Iniciar Envío</button>
-                    <button class="btn-danger" id="stop-btn" style="display: none;">Detener Envío</button>
-                </div>
-            </section>
+                        <div class="form-group mt-large">
+                            <label>Mensaje Personalizado</label>
+                            <div class="textarea-wrapper">
+                                <textarea id="body" placeholder="Hola {nombre}, este es un mensaje..." rows="5"></textarea>
+                                <div class="textarea-footer">
+                                    <span class="char-counter"><span id="char-count">0</span> / 160</span>
+                                </div>
+                            </div>
+                        </div>
 
-            <!-- Sección de progreso -->
-            <section class="section" id="progress-section" style="display: none;">
-                <h2>Progreso de Envío</h2>
-                <div class="progress-container">
-                    <div class="progress-bar">
-                        <div class="progress-fill" id="progress-fill"></div>
-                    </div>
-                    <span class="progress-text" id="progress-text">0%</span>
-                </div>
-                <div class="live-stats">
-                    <div class="stat-box sent">
-                        <span class="stat-number" id="sent-count">0</span>
-                        <span class="stat-label">Enviados</span>
-                    </div>
-                    <div class="stat-box failed">
-                        <span class="stat-number" id="failed-count">0</span>
-                        <span class="stat-label">Fallidos</span>
-                    </div>
-                    <div class="stat-box pending">
-                        <span class="stat-number" id="pending-count">0</span>
-                        <span class="stat-label">Pendientes</span>
+                        <div class="actions-row mt-medium">
+                            <button class="primary-btn w-full" id="preview-btn">
+                                <span>Verificar Contactos</span>
+                                <span class="btn-icon">→</span>
+                            </button>
+                        </div>
                     </div>
                 </div>
-            </section>
 
-            <!-- Sección de resultados -->
-            <section class="section" id="results-section" style="display: none;">
-                <h2>Resultados</h2>
-                <div class="filter-controls">
-                    <button class="filter-btn active" data-filter="all">Todos</button>
-                    <button class="filter-btn" data-filter="sent">Enviados</button>
-                    <button class="filter-btn" data-filter="failed">Fallidos</button>
-                    <button class="filter-btn" data-filter="pending">Pendientes</button>
-                </div>
-                <div class="table-container">
-                    <table id="results-table">
-                        <thead>
-                            <tr>
-                                <th>#</th>
-                                <th>Teléfono</th>
-                                <th>Estado</th>
-                                <th>Fecha</th>
-                                <th>Error</th>
-                            </tr>
-                        </thead>
-                        <tbody id="results-body">
-                        </tbody>
-                    </table>
-                </div>
-                <button class="btn-secondary" id="new-campaign-btn">Nueva Campaña</button>
-            </section>
-        </div>
+                <!-- Panel de Estadísticas y Control -->
+                <div class="right-column">
+                    <!-- Vista previa rápida -->
+                    <div class="glass-card preview-card hidden" id="preview-section">
+                        <div class="card-header">
+                            <h2>Vista Previa</h2>
+                            <div class="mini-stats">
+                                <span class="stat-tag valid"><span id="valid-count">0</span> OK</span>
+                                <span class="stat-tag invalid"><span id="invalid-count">0</span> Error</span>
+                            </div>
+                        </div>
+                        <div class="card-body no-padding">
+                            <div class="table-scroll">
+                                <table id="preview-table">
+                                    <thead>
+                                        <tr>
+                                            <th>Teléfono</th>
+                                            <th>Mensaje</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="preview-body"></tbody>
+                                </table>
+                            </div>
+                        </div>
+                        <div class="card-footer">
+                            <input type="text" id="campaign-name" class="minimal-input" placeholder="Nombre de Campaña">
+                            <button class="success-btn" id="send-btn">Iniciar Envío</button>
+                            <button class="danger-btn hidden" id="stop-btn">Detener</button>
+                        </div>
+                    </div>
 
-        <!-- Footer -->
-        <footer class="footer">
-            <p>Holidays Envios - Envío de SMS Automático</p>
-            <p class="warning">Advertencia: El envío masivo de SMS puede resultar en bloqueos por parte de operadores. Use responsablemente.</p>
-        </footer>
+                    <!-- Progreso en tiempo real -->
+                    <div class="glass-card progress-card hidden" id="progress-section">
+                        <div class="card-header">
+                            <h2>Progreso Real</h2>
+                            <span class="live-badge">EN VIVO</span>
+                        </div>
+                        <div class="card-body">
+                            <div class="circular-progress-container">
+                                <svg viewBox="0 0 100 100" class="circular-progress">
+                                    <circle cx="50" cy="50" r="45" class="bg"></circle>
+                                    <circle cx="50" cy="50" r="45" class="fg" id="progress-ring"></circle>
+                                </svg>
+                                <div class="progress-info">
+                                    <span class="percentage" id="progress-text">0%</span>
+                                    <span class="label">Completado</span>
+                                </div>
+                            </div>
+
+                            <div class="live-metrics mt-large">
+                                <div class="metric-item">
+                                    <span class="m-value success-text" id="sent-count">0</span>
+                                    <span class="m-label">Enviados</span>
+                                </div>
+                                <div class="metric-item">
+                                    <span class="m-value danger-text" id="failed-count">0</span>
+                                    <span class="m-label">Fallidos</span>
+                                </div>
+                                <div class="metric-item">
+                                    <span class="m-value" id="pending-count">0</span>
+                                    <span class="m-label">Pendientes</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Tabla de Resultados -->
+            <div class="glass-card results-section mt-large hidden" id="results-section">
+                <div class="card-header row-header">
+                    <h2>Seguimiento Detallado</h2>
+                    <div class="filter-pills">
+                        <button class="pill active" data-filter="all">Todos</button>
+                        <button class="pill" data-filter="sent">Enviados</button>
+                        <button class="pill" data-filter="failed">Fallidos</button>
+                    </div>
+                </div>
+                <div class="card-body no-padding">
+                    <div class="table-scroll-large">
+                        <table id="results-table">
+                            <thead>
+                                <tr>
+                                    <th>#</th>
+                                    <th>Teléfono</th>
+                                    <th>Estado</th>
+                                    <th>Hora</th>
+                                    <th>Detalle</th>
+                                </tr>
+                            </thead>
+                            <tbody id="results-body"></tbody>
+                        </table>
+                    </div>
+                </div>
+                <div class="card-footer centered">
+                    <button class="secondary-btn" id="new-campaign-btn">Nueva Campaña</button>
+                </div>
+            </div>
+            </div>
+
+            <!-- Vista de Historial (Gated) -->
+            <div id="history-view" class="hidden">
+                <div class="top-header">
+                    <div class="header-info">
+                        <h1>Historial de Campañas</h1>
+                        <p>Consulta el rendimiento de tus envíos pasados.</p>
+                    </div>
+                </div>
+                <div class="glass-card mt-large">
+                    <div class="card-body no-padding">
+                        <div class="table-scroll-large">
+                            <table>
+                                <thead>
+                                    <tr>
+                                        <th>Fecha</th>
+                                        <th>Campaña</th>
+                                        <th>Total</th>
+                                        <th>Éxito</th>
+                                        <th>Fallo</th>
+                                        <th>Estado</th>
+                                        <th>Acciones</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="history-list-body">
+                                    <!-- Cargado dinámicamente -->
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Vista de Ajustes -->
+            <div id="settings-view" class="hidden">
+                <div class="top-header">
+                    <div class="header-info">
+                        <h1>Ajustes del Sistema</h1>
+                        <p>Configura los límites y parámetros del motor de envío.</p>
+                    </div>
+                    <button class="primary-btn" id="save-settings-btn">Guardar Cambios</button>
+                </div>
+                
+                <div class="dashboard-grid mt-large">
+                    <div class="glass-card">
+                        <div class="card-header"><h2>Límites de Envío (Anti-Bloqueo)</h2></div>
+                        <div class="card-body">
+                            <div class="form-grid">
+                                <div class="form-group">
+                                    <label>Delay Mínimo (seg)</label>
+                                    <input type="number" id="set-min-delay" class="minimal-input" value="2" title="Segundos mínimos de espera">
+                                </div>
+                                <div class="form-group">
+                                    <label>Delay Máximo (seg)</label>
+                                    <input type="number" id="set-max-delay" class="minimal-input" value="5" title="Segundos máximos de espera">
+                                </div>
+                                <div class="form-group">
+                                    <label>Mensajes por Hora (máx)</label>
+                                    <input type="number" id="set-max-hour" class="minimal-input" value="50" title="Máximo de mensajes por hora">
+                                </div>
+                                <div class="form-group">
+                                    <label>Pausar Cada (mensajes)</label>
+                                    <input type="number" id="set-pause-every" class="minimal-input" value="20" title="Mensajes antes de pausa larga">
+                                </div>
+                                <div class="form-group">
+                                    <label>Duración Pausa (seg)</label>
+                                    <input type="number" id="set-pause-duration" class="minimal-input" value="300" title="Duración de pausa en segundos">
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="right-column">
+                        <div class="glass-card">
+                            <div class="card-header"><h2>ADB Config</h2></div>
+                            <div class="card-body">
+                                <div class="form-group">
+                                    <label>Ruta de Instación ADB</label>
+                                    <input type="text" id="set-adb-path" class="minimal-input" value="C:\platform-tools\adb.exe" title="Ruta al ejecutable adb.exe">
+                                    <p class="text-muted mini-text">Asegúrate de que la ruta sea correcta para detectar el dispositivo.</p>
+                                </div>
+                                <button class="secondary-btn w-full mt-medium" id="test-adb-btn">Probar Conexión</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </main>
     </div>
 
-    <!-- Modal de carga -->
-    <div class="modal" id="loading-modal" style="display: none;">
+    <!-- Modals & Toasts -->
+    <div class="premium-modal hidden" id="loading-modal">
         <div class="modal-content">
-            <div class="spinner"></div>
-            <p id="loading-text">Cargando...</p>
+            <div class="loader-ripple"><div></div><div></div></div>
+            <p id="loading-text">Procesando solicitud...</p>
         </div>
     </div>
 
-    <!-- Toast notifications -->
-    <div class="toast-container" id="toast-container"></div>
+    <div class="toast-stack" id="toast-container"></div>
 
     <script src="{{ url_for('static', filename='js/app.js') }}"></script>
+    <script>
+        // Update current date
+        document.getElementById('current-date').textContent = new Intl.DateTimeFormat('es-ES', { 
+            weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' 
+        }).format(new Date());
+    </script>
 </body>
 </html>

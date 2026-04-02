@@ -209,6 +209,27 @@ def api_campaigns():
     })
 
 
+@app.route('/api/settings', methods=['GET', 'POST'])
+def api_settings():
+    """Obtener o actualizar configuraciones"""
+    if request.method == 'POST':
+        data = request.get_json()
+        for key, value in data.items():
+            update_setting(key, value)
+        
+        # Aplicar configuraciones al sender
+        from sms_sender import sms_sender
+        sms_sender.refresh_adb_path()
+        
+        return jsonify({'success': True})
+    
+    settings = get_all_settings()
+    return jsonify({
+        'success': True,
+        'settings': settings
+    })
+
+
 @app.route('/api/latest')
 def api_latest():
     """Obtener la campaña más reciente"""

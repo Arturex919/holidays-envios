@@ -1,488 +1,428 @@
-// Holidays Envios - JavaScript Principal
+// Holidays Envios - Premium JavaScript Controller (v2.0)
 
-// Estado global
 const state = {
     currentFile: null,
     contacts: [],
     campaignId: null,
     isSending: false,
-    pollInterval: null
+    pollInterval: null,
+    lastFailedCount: 0,
+    activeView: 'dashboard'
 };
 
-// Elementos DOM
 const elements = {
-    // Upload
+    // Nav
+    navItems: document.querySelectorAll('.nav-item'),
+    navDashboard: document.getElementById('nav-dashboard'),
+    navHistory: document.getElementById('nav-history'),
+    navSettings: document.getElementById('nav-settings'),
+    
+    // Views
+    dashboardView: document.getElementById('dashboard-view'),
+    historyView: document.getElementById('history-view'),
+    settingsView: document.getElementById('settings-view'),
+    
+    // Sidebar Status
+    deviceStatusText: document.getElementById('device-status-text'),
+    deviceIdText: document.getElementById('device-id-text'),
+    adbPulse: document.getElementById('adb-pulse'),
+    senderStatus: document.getElementById('sender-status'),
+    senderStatusPill: document.getElementById('sender-status-pill'),
+    
+    // Dashboard Components
     uploadArea: document.getElementById('upload-area'),
     fileInput: document.getElementById('file-input'),
     fileInfo: document.getElementById('file-info'),
     fileName: document.getElementById('file-name'),
     clearFile: document.getElementById('clear-file'),
-
-    // Mensaje
-    subject: document.getElementById('subject'),
     body: document.getElementById('body'),
     charCount: document.getElementById('char-count'),
     previewBtn: document.getElementById('preview-btn'),
-
-    // Preview
     previewSection: document.getElementById('preview-section'),
     validCount: document.getElementById('valid-count'),
     invalidCount: document.getElementById('invalid-count'),
-    totalCount: document.getElementById('total-count'),
     previewBody: document.getElementById('preview-body'),
-    errorsList: document.getElementById('errors-list'),
-    errorsUl: document.getElementById('errors-ul'),
-
-    // Envío
-    sendSection: document.getElementById('send-section'),
     campaignName: document.getElementById('campaign-name'),
     sendBtn: document.getElementById('send-btn'),
     stopBtn: document.getElementById('stop-btn'),
-
-    // Progreso
     progressSection: document.getElementById('progress-section'),
-    progressFill: document.getElementById('progress-fill'),
+    progressRing: document.getElementById('progress-ring'),
     progressText: document.getElementById('progress-text'),
     sentCount: document.getElementById('sent-count'),
     failedCount: document.getElementById('failed-count'),
     pendingCount: document.getElementById('pending-count'),
-
-    // Resultados
     resultsSection: document.getElementById('results-section'),
     resultsBody: document.getElementById('results-body'),
-    filterBtns: document.querySelectorAll('.filter-btn'),
+    filterBtns: document.querySelectorAll('.pill'),
     newCampaignBtn: document.getElementById('new-campaign-btn'),
+    
+    // History Components
+    historyListBody: document.getElementById('history-list-body'),
 
-    // Estado
-    deviceStatus: document.getElementById('device-status'),
-    senderStatus: document.getElementById('sender-status'),
+    // Settings Components
+    saveSettingsBtn: document.getElementById('save-settings-btn'),
+    testAdbBtn: document.getElementById('test-adb-btn'),
+    setMinDelay: document.getElementById('set-min-delay'),
+    setMaxDelay: document.getElementById('set-max-delay'),
+    setMaxHour: document.getElementById('set-max-hour'),
+    setPauseEvery: document.getElementById('set-pause-every'),
+    setPauseDuration: document.getElementById('set-pause-duration'),
+    setAdbPath: document.getElementById('set-adb-path'),
 
-    // Modal
+    // Global
     loadingModal: document.getElementById('loading-modal'),
     loadingText: document.getElementById('loading-text'),
-
-    // Toast
     toastContainer: document.getElementById('toast-container')
 };
 
-// Inicialización
 document.addEventListener('DOMContentLoaded', () => {
-    setupEventListeners();
-    checkAdbStatus();
-    setInterval(checkAdbStatus, 5000); // Verificar cada 5 segundos
+    init();
 });
 
-// Configurar event listeners
+function init() {
+    setupEventListeners();
+    checkAppStatus();
+    loadSettings();
+    
+    // El historial comienza bloqueado según orden del usuario
+    elements.navHistory.classList.add('disabled');
+    
+    setInterval(checkAppStatus, 3000);
+}
+
 function setupEventListeners() {
-    // Upload
-    elements.uploadArea.addEventListener('click', () => elements.fileInput.click());
-    elements.fileInput.addEventListener('change', handleFileSelect);
-    elements.uploadArea.addEventListener('dragover', handleDragOver);
-    elements.uploadArea.addEventListener('dragleave', handleDragLeave);
-    elements.uploadArea.addEventListener('drop', handleDrop);
-    elements.clearFile.addEventListener('click', clearFile);
-
-    // Mensaje
-    elements.body.addEventListener('input', updateCharCount);
-    elements.previewBtn.addEventListener('click', showPreview);
-
-    // Envío
-    elements.sendBtn.addEventListener('click', startSending);
-    elements.stopBtn.addEventListener('click', stopSending);
-
-    // Filtros
-    elements.filterBtns.forEach(btn => {
-        btn.addEventListener('click', () => filterResults(btn.dataset.filter));
+    // Navigation
+    elements.navDashboard.addEventListener('click', () => switchView('dashboard'));
+    elements.navHistory.addEventListener('click', () => {
+        if (!elements.navHistory.classList.contains('disabled')) {
+            switchView('history');
+            loadHistory();
+        }
+    });
+    elements.navSettings.addEventListener('click', () => {
+        switchView('settings');
+        loadSettings();
     });
 
-    // Nueva campaña
-    elements.newCampaignBtn.addEventListener('click', resetApp);
-}
-
-// Verificar estado de ADB
-async function checkAdbStatus() {
-    try {
-        const response = await fetch('/api/status');
-        const data = await response.json();
-
-        if (data.adb_connected) {
-            elements.deviceStatus.textContent = data.devices.length > 0
-                ? `Conectado (${data.devices[0].id})`
-                : 'Conectado';
-            elements.deviceStatus.className = 'status-value connected';
-        } else {
-            elements.deviceStatus.textContent = 'Desconectado';
-            elements.deviceStatus.className = 'status-value disconnected';
-        }
-
-        if (data.sender_status.is_sending) {
-            elements.senderStatus.textContent = 'Enviando...';
-            elements.senderStatus.className = 'status-value sending';
-        } else {
-            elements.senderStatus.textContent = 'Listo';
-            elements.senderStatus.className = 'status-value';
-        }
-    } catch (error) {
-        elements.deviceStatus.textContent = 'Error de conexión';
-        elements.deviceStatus.className = 'status-value disconnected';
-    }
-}
-
-// Manejar arrastre de archivo
-function handleDragOver(e) {
-    e.preventDefault();
-    elements.uploadArea.classList.add('dragover');
-}
-
-function handleDragLeave(e) {
-    e.preventDefault();
-    elements.uploadArea.classList.remove('dragover');
-}
-
-function handleDrop(e) {
-    e.preventDefault();
-    elements.uploadArea.classList.remove('dragover');
-
-    const files = e.dataTransfer.files;
-    if (files.length > 0) {
-        handleFile(files[0]);
-    }
-}
-
-// Manejar selección de archivo
-function handleFileSelect(e) {
-    const file = e.target.files[0];
-    if (file) {
-        handleFile(file);
-    }
-}
-
-// Procesar archivo
-async function handleFile(file) {
-    showLoading('Subiendo archivo...');
-
-    const formData = new FormData();
-    formData.append('file', file);
-
-    try {
-        const response = await fetch('/api/upload', {
-            method: 'POST',
-            body: formData
+    // Dashboard Actions
+    elements.uploadArea.addEventListener('click', () => elements.fileInput.click());
+    elements.fileInput.addEventListener('change', (e) => e.target.files[0] && handleUpload(e.target.files[0]));
+    elements.clearFile.addEventListener('click', resetFile);
+    elements.body.addEventListener('input', () => elements.charCount.textContent = elements.body.value.length);
+    elements.previewBtn.addEventListener('click', getPreview);
+    elements.sendBtn.addEventListener('click', startCampaign);
+    elements.stopBtn.addEventListener('click', stopCampaign);
+    elements.newCampaignBtn.addEventListener('click', () => location.reload());
+    
+    // Settings Actions
+    elements.saveSettingsBtn.addEventListener('click', saveSettings);
+    elements.testAdbBtn.addEventListener('click', () => {
+        showLoading("Probando conexión ADB...");
+        checkAppStatus().then(() => {
+            hideLoading();
+            showToast("Estado actualizado", "info");
         });
+    });
 
-        const data = await response.json();
-        hideLoading();
+    // Table Filters
+    elements.filterBtns.forEach(btn => {
+        btn.addEventListener('click', () => {
+            elements.filterBtns.forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+            // Filter logic
+        });
+    });
+}
 
+function switchView(viewId) {
+    state.activeView = viewId;
+    
+    // Panels
+    elements.dashboardView.classList.toggle('hidden', viewId !== 'dashboard');
+    elements.historyView.classList.toggle('hidden', viewId !== 'history');
+    elements.settingsView.classList.toggle('hidden', viewId !== 'settings');
+    
+    // Nav links
+    elements.navItems.forEach(item => {
+        const id = item.getAttribute('id');
+        item.classList.toggle('active', id === `nav-${viewId}`);
+    });
+}
+
+// Network Calls
+async function loadSettings() {
+    try {
+        const res = await fetch('/api/settings');
+        const data = await res.json();
+        if (data.success) {
+            const s = data.settings;
+            elements.setMinDelay.value = s.min_delay || 2;
+            elements.setMaxDelay.value = s.max_delay || 5;
+            elements.setMaxHour.value = s.max_per_hour || 50;
+            elements.setPauseEvery.value = s.pause_every || 20;
+            elements.setPauseDuration.value = s.pause_duration || 300;
+            elements.setAdbPath.value = s.adb_path || 'adb';
+        }
+    } catch (e) { showToast("Error cargando ajustes", "error"); }
+}
+
+async function saveSettings() {
+    const s = {
+        min_delay: elements.setMinDelay.value,
+        max_delay: elements.setMaxDelay.value,
+        max_per_hour: elements.setMaxHour.value,
+        pause_every: elements.setPauseEvery.value,
+        pause_duration: elements.setPauseDuration.value,
+        adb_path: elements.setAdbPath.value
+    };
+    
+    showLoading("Guardando ajustes...");
+    try {
+        const res = await fetch('/api/settings', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(s)
+        });
+        const data = await res.json();
+        if (data.success) {
+            showToast("Ajustes actualizados correctamente", "success");
+        }
+    } catch (e) { showToast("Error al guardar", "error"); }
+    finally { hideLoading(); }
+}
+
+async function loadHistory() {
+    showLoading("Cargando historial...");
+    try {
+        const res = await fetch('/api/campaigns');
+        const data = await res.json();
+        if (data.success) {
+            renderHistory(data.campaigns);
+        }
+    } catch (e) { showToast("Error cargando historial", "error"); }
+    finally { hideLoading(); }
+}
+
+function renderHistory(campaigns) {
+    elements.historyListBody.innerHTML = campaigns.map(c => `
+        <tr>
+            <td>${new Date(c.created_at).toLocaleDateString()}</td>
+            <td><strong>${c.name}</strong></td>
+            <td>${c.total_contacts}</td>
+            <td class="success-text">${c.sent_count}</td>
+            <td class="danger-text">${c.failed_count}</td>
+            <td><span class="status-badge status-${c.status}">${c.status}</span></td>
+            <td><button class="secondary-btn" style="padding: 4px 8px; font-size: 0.75rem;">Ver</button></td>
+        </tr>
+    `).join('');
+}
+
+async function checkAppStatus() {
+    try {
+        const res = await fetch('/api/status');
+        const data = await res.json();
+        
+        if (data.adb_connected && data.devices.length > 0) {
+            elements.deviceStatusText.textContent = "Dispositivo Listo";
+            elements.deviceIdText.textContent = data.devices[0].id;
+            elements.adbPulse.className = "pulse-icon connected";
+        } else {
+            elements.deviceStatusText.textContent = "Sin dispositivo";
+            elements.deviceIdText.textContent = "Conecta vía USB";
+            elements.adbPulse.className = "pulse-icon";
+        }
+        
+        if (data.sender_status.is_sending) {
+            elements.senderStatus.textContent = "Campaña en curso";
+            elements.senderStatusPill.style.borderColor = "var(--primary)";
+            if (!state.isSending) resumePolling(data.sender_status.current_campaign);
+        } else {
+            elements.senderStatus.textContent = "Sistema Listo";
+            elements.senderStatusPill.style.borderColor = "var(--border)";
+        }
+    } catch (e) {}
+}
+
+async function handleUpload(file) {
+    showLoading("Subiendo audiencia...");
+    const fd = new FormData();
+    fd.append('file', file);
+    
+    try {
+        const res = await fetch('/api/upload', { method: 'POST', body: fd });
+        const data = await res.json();
         if (data.success) {
             state.currentFile = data.filepath;
             elements.fileName.textContent = file.name;
-            elements.fileInfo.style.display = 'flex';
-            elements.uploadArea.style.display = 'none';
-            showToast('Archivo cargado correctamente', 'success');
+            elements.fileInfo.classList.remove('hidden');
+            elements.uploadArea.classList.add('hidden');
+            
+            // DESBLOQUEAR HISTORIAL SEGUN PETICION USUARIO
+            elements.navHistory.classList.remove('disabled');
+            
+            showToast("Audiencia cargada. Historial activado.", "success");
         } else {
-            showToast(data.error, 'error');
+            showToast(data.error, "error");
         }
-    } catch (error) {
+    } catch (e) {
+        showToast("Error de servidor", "error");
+    } finally {
         hideLoading();
-        showToast('Error al subir archivo', 'error');
     }
 }
 
-// Limpiar archivo
-function clearFile() {
-    state.currentFile = null;
-    state.contacts = [];
-    elements.fileInput.value = '';
-    elements.fileInfo.style.display = 'none';
-    elements.uploadArea.style.display = 'block';
-    elements.previewSection.style.display = 'none';
-    elements.sendSection.style.display = 'none';
-}
-
-// Actualizar contador de caracteres
-function updateCharCount() {
-    const count = elements.body.value.length;
-    elements.charCount.textContent = count;
-}
-
-// Mostrar vista previa
-async function showPreview() {
+async function getPreview() {
     const body = elements.body.value.trim();
-    const subject = elements.subject.value.trim();
-
-    if (!state.currentFile) {
-        showToast('Primero sube un archivo', 'warning');
-        return;
-    }
-
-    if (!body) {
-        showToast('Escribe el mensaje', 'warning');
-        return;
-    }
-
-    showLoading('Procesando contactos...');
-
+    if (!state.currentFile || !body) return showToast("Faltan datos requeridos", "warning");
+    
+    showLoading("Verificando números...");
     try {
-        const response = await fetch('/api/preview', {
+        const res = await fetch('/api/preview', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ subject, body })
+            body: JSON.stringify({ body })
         });
-
-        const data = await response.json();
-        hideLoading();
-
+        const data = await res.json();
         if (data.success) {
-            state.contacts = data.contacts;
-            displayPreview(data);
-            elements.previewSection.style.display = 'block';
-            elements.sendSection.style.display = 'block';
-            showToast(`${data.valid_contacts} contactos válidos`, 'success');
-        } else {
-            showToast(data.error, 'error');
+            renderPreview(data);
+            elements.previewSection.classList.remove('hidden');
+            showToast(`${data.valid_contacts} contactos válidos`, "info");
         }
-    } catch (error) {
+    } finally {
         hideLoading();
-        showToast('Error al procesar archivo', 'error');
     }
 }
 
-// Mostrar vista previa
-function displayPreview(data) {
+function renderPreview(data) {
     elements.validCount.textContent = data.valid_contacts;
     elements.invalidCount.textContent = data.invalid_contacts;
-    elements.totalCount.textContent = data.total_rows;
-
-    // Mostrar primeros 50 contactos
-    const preview = data.contacts.slice(0, 50);
-    elements.previewBody.innerHTML = preview.map((contact, idx) => `
-        <tr>
-            <td>${idx + 1}</td>
-            <td>${contact.phone}</td>
-            <td>${contact.body.substring(0, 50)}${contact.body.length > 50 ? '...' : ''}</td>
-        </tr>
+    elements.previewBody.innerHTML = data.contacts.slice(0, 10).map(c => `
+        <tr><td>${c.phone}</td><td class="text-muted">${c.body.substring(0, 40)}...</td></tr>
     `).join('');
-
-    // Mostrar errores
-    if (data.errors && data.errors.length > 0) {
-        elements.errorsList.style.display = 'block';
-        elements.errorsUl.innerHTML = data.errors.slice(0, 10).map(err => `
-            <li>Fila ${err.row}: ${err.phone} - ${err.error}</li>
-        `).join('');
-    } else {
-        elements.errorsList.style.display = 'none';
-    }
 }
 
-// Iniciar envío
-async function startSending() {
-    if (state.isSending) {
-        showToast('Ya hay un envío en progreso', 'warning');
-        return;
-    }
-
-    const campaignName = elements.campaignName.value.trim() || `Campaña ${new Date().toLocaleString()}`;
-
-    showLoading('Iniciando envío...');
-
+async function startCampaign() {
+    const name = elements.campaignName.value.trim() || `Campaña ${new Date().toLocaleTimeString()}`;
+    showLoading("Iniciando campaña...");
+    
     try {
-        const response = await fetch('/api/send', {
+        const res = await fetch('/api/send', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ name: campaignName })
+            body: JSON.stringify({ name })
         });
-
-        const data = await response.json();
-        hideLoading();
-
+        const data = await res.json();
         if (data.success) {
             state.campaignId = data.campaign_id;
             state.isSending = true;
-
-            elements.sendBtn.style.display = 'none';
-            elements.stopBtn.style.display = 'inline-block';
-            elements.progressSection.style.display = 'block';
-
-            showToast('Envío iniciado', 'success');
-
-            // Iniciar polling de estado
-            startStatusPolling();
+            elements.sendBtn.classList.add('hidden');
+            elements.stopBtn.classList.remove('hidden');
+            elements.progressSection.classList.remove('hidden');
+            startPolling();
+            showToast("Campaña iniciada", "success");
         } else {
-            showToast(data.error, 'error');
+            showToast(data.error, "error");
         }
-    } catch (error) {
+    } finally {
         hideLoading();
-        showToast('Error al iniciar envío', 'error');
     }
 }
 
-// Detener envío
-async function stopSending() {
-    showLoading('Deteniendo envío...');
+async function stopCampaign() {
+    showLoading("Deteniendo...");
+    await fetch('/api/stop', { method: 'POST' });
+    state.isSending = false;
+    elements.sendBtn.classList.remove('hidden');
+    elements.stopBtn.classList.add('hidden');
+    hideLoading();
+}
 
+function startPolling() {
+    if (state.pollInterval) clearInterval(state.pollInterval);
+    state.pollInterval = setInterval(pollStats, 1000);
+}
+
+function resumePolling(id) {
+    state.campaignId = id;
+    state.isSending = true;
+    startPolling();
+}
+
+async function pollStats() {
+    if (!state.campaignId) return;
     try {
-        const response = await fetch('/api/stop', { method: 'POST' });
-        const data = await response.json();
-        hideLoading();
-
+        const res = await fetch(`/api/stats/${state.campaignId}`);
+        const data = await res.json();
         if (data.success) {
-            state.isSending = false;
-            elements.sendBtn.style.display = 'inline-block';
-            elements.stopBtn.style.display = 'none';
-            showToast('Envío detenido', 'warning');
-            stopStatusPolling();
-        }
-    } catch (error) {
-        hideLoading();
-        showToast('Error al detener', 'error');
-    }
-}
-
-// Iniciar polling de estado
-function startStatusPolling() {
-    state.pollInterval = setInterval(async () => {
-        if (!state.campaignId) return;
-
-        try {
-            const response = await fetch(`/api/stats/${state.campaignId}`);
-            const data = await response.json();
-
-            if (data.success) {
-                updateProgress(data.stats);
-                updateResults(data.messages);
-
-                // Si terminó
-                if (data.campaign.status === 'completed' || data.campaign.status === 'stopped') {
-                    stopStatusPolling();
-                    state.isSending = false;
-                    elements.sendBtn.style.display = 'inline-block';
-                    elements.stopBtn.style.display = 'none';
-                    elements.resultsSection.style.display = 'block';
-
-                    if (data.campaign.status === 'completed') {
-                        showToast('Envío completado', 'success');
-                    }
-                }
+            updateDashboard(data);
+            if (data.campaign.status === 'completed' || data.campaign.status === 'stopped') {
+                clearInterval(state.pollInterval);
+                state.isSending = false;
+                elements.sendBtn.classList.remove('hidden');
+                elements.stopBtn.classList.add('hidden');
+                showToast("Proceso finalizado", data.campaign.status === 'completed' ? "success" : "warning");
             }
-        } catch (error) {
-            console.error('Error polling:', error);
         }
-    }, 1000);
-}
-
-// Detener polling
-function stopStatusPolling() {
-    if (state.pollInterval) {
+    } catch (e) {
         clearInterval(state.pollInterval);
-        state.pollInterval = null;
     }
 }
 
-// Actualizar progreso
-function updateProgress(stats) {
-    const total = stats.total || 1;
-    const sent = stats.sent || 0;
-    const failed = stats.failed || 0;
-    const pending = stats.pending || 0;
-    const progress = ((sent + failed) / total) * 100;
-
-    elements.progressFill.style.width = `${progress}%`;
-    elements.progressText.textContent = `${Math.round(progress)}%`;
-
+function updateDashboard(data) {
+    const { total, sent, failed, pending } = data.stats;
+    const progress = Math.min(100, Math.round(((sent + failed) / total) * 100));
+    
+    const offset = 283 - (283 * progress / 100);
+    elements.progressRing.style.strokeDashoffset = offset;
+    elements.progressText.textContent = `${progress}%`;
+    
     elements.sentCount.textContent = sent;
     elements.failedCount.textContent = failed;
     elements.pendingCount.textContent = pending;
+    
+    if (failed > state.lastFailedCount) {
+        const newFails = failed - state.lastFailedCount;
+        showToast(`${newFails} mensaje(s) fallaron. Se reintentarán al final.`, "error");
+        state.lastFailedCount = failed;
+    }
+    
+    elements.resultsSection.classList.remove('hidden');
+    renderResults(data.messages.slice(0, 50));
 }
 
-// Actualizar resultados
-function updateResults(messages) {
-    elements.resultsBody.innerHTML = messages.map((msg, idx) => `
+function renderResults(messages) {
+    elements.resultsBody.innerHTML = messages.map((m, i) => `
         <tr>
-            <td>${idx + 1}</td>
-            <td>${msg.phone}</td>
-            <td><span class="status-badge status-${msg.status}">${getStatusText(msg.status)}</span></td>
-            <td>${msg.sent_at ? new Date(msg.sent_at).toLocaleString() : '-'}</td>
-            <td>${msg.error_message || '-'}</td>
+            <td>${i+1}</td>
+            <td>${m.phone}</td>
+            <td><span class="status-badge status-${m.status}">${m.status}</span></td>
+            <td class="text-muted">${m.sent_at ? m.sent_at.split('T')[1].split('.')[0] : '-'}</td>
+            <td class="text-muted">${m.error_message || 'OK'}</td>
         </tr>
     `).join('');
 }
 
-// Obtener texto de estado
-function getStatusText(status) {
-    const texts = {
-        'pending': 'Pendiente',
-        'sent': 'Enviado',
-        'failed': 'Fallido',
-        'stopped': 'Detenido'
-    };
-    return texts[status] || status;
+function showToast(msg, type = 'info') {
+    const t = document.createElement('div');
+    t.className = `toast ${type}`;
+    t.innerHTML = `<span>${msg}</span>`;
+    elements.toastContainer.appendChild(t);
+    setTimeout(() => t.remove(), 4000);
 }
 
-// Filtrar resultados
-async function filterResults(filter) {
-    // Actualizar botones activos
-    elements.filterBtns.forEach(btn => btn.classList.remove('active'));
-    event.target.classList.add('active');
-
-    if (!state.campaignId) return;
-
-    try {
-        const response = await fetch(`/api/messages/${state.campaignId}?status=${filter}`);
-        const data = await response.json();
-
-        if (data.success) {
-            updateResults(data.messages);
-        }
-    } catch (error) {
-        showToast('Error al filtrar', 'error');
-    }
+function showLoading(txt) {
+    elements.loadingText.textContent = txt;
+    elements.loadingModal.classList.remove('hidden');
 }
 
-// Resetear aplicación
-function resetApp() {
-    state.currentFile = null;
-    state.contacts = [];
-    state.campaignId = null;
-    state.isSending = false;
-
-    elements.fileInput.value = '';
-    elements.subject.value = '';
-    elements.body.value = '';
-    elements.charCount.textContent = '0';
-
-    elements.fileInfo.style.display = 'none';
-    elements.uploadArea.style.display = 'block';
-    elements.previewSection.style.display = 'none';
-    elements.sendSection.style.display = 'none';
-    elements.progressSection.style.display = 'none';
-    elements.resultsSection.style.display = 'none';
-
-    elements.sendBtn.style.display = 'inline-block';
-    elements.stopBtn.style.display = 'none';
-
-    showToast('Listo para nueva campaña', 'success');
-}
-
-// Mostrar loading
-function showLoading(text) {
-    elements.loadingText.textContent = text || 'Cargando...';
-    elements.loadingModal.style.display = 'flex';
-}
-
-// Ocultar loading
 function hideLoading() {
-    elements.loadingModal.style.display = 'none';
+    elements.loadingModal.classList.add('hidden');
 }
 
-// Mostrar toast
-function showToast(message, type = 'info') {
-    const toast = document.createElement('div');
-    toast.className = `toast ${type}`;
-    toast.textContent = message;
-
-    elements.toastContainer.appendChild(toast);
-
-    setTimeout(() => {
-        toast.remove();
-    }, 3000);
+function resetFile() {
+    state.currentFile = null;
+    elements.fileInfo.classList.add('hidden');
+    elements.uploadArea.classList.remove('hidden');
+    elements.fileInput.value = '';
+    elements.navHistory.classList.add('disabled');
 }

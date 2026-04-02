@@ -7,9 +7,6 @@ import re
 from datetime import datetime
 from config import RATE_LIMIT, ADB_CHECK_TIMEOUT
 
-# Ruta completa a ADB
-ADB_PATH = r'C:\platform-tools\adb.exe'
-
 class SMSSender:
     def __init__(self):
         self.is_sending = False
@@ -19,12 +16,28 @@ class SMSSender:
         self.current_campaign_id = None
         self.message_callback = None
         self.complete_callback = None
+        self._adb_path = r'C:\platform-tools\adb.exe'
+        self.refresh_adb_path()
+
+    def refresh_adb_path(self):
+        """Cargar ADB_PATH desde la base de datos"""
+        try:
+            from database import get_setting
+            path = get_setting('adb_path')
+            if path:
+                self._adb_path = path
+        except:
+            pass
+
+    @property
+    def adb_path(self):
+        return self._adb_path
 
     def check_adb_connection(self):
         """Verificar si hay un dispositivo Android conectado vía ADB"""
         try:
             result = subprocess.run(
-                [ADB_PATH, 'devices'],
+                [self.adb_path, 'devices'],
                 capture_output=True,
                 text=True,
                 timeout=ADB_CHECK_TIMEOUT
@@ -48,7 +61,7 @@ class SMSSender:
         """Obtener lista de dispositivos conectados"""
         try:
             result = subprocess.run(
-                [ADB_PATH, 'devices'],
+                [self.adb_path, 'devices'],
                 capture_output=True,
                 text=True,
                 timeout=ADB_CHECK_TIMEOUT
@@ -76,7 +89,7 @@ class SMSSender:
         """Ejecutar comando ADB y retornar stdout, stderr, returncode"""
         try:
             result = subprocess.run(
-                [ADB_PATH, 'shell', cmd],
+                [self.adb_path, 'shell', cmd],
                 capture_output=True,
                 text=True,
                 timeout=timeout
@@ -309,7 +322,10 @@ class SMSSender:
         return False, last_error
 
     def send_campaign(self, campaign_id, messages, message_callback=None, complete_callback=None):
-        """Enviar una campaña completa de SMS"""
+        """Enviar una campaña completa de SMS con reintento final de fallidos"""
+        from database import get_all_settings
+        db_settings = get_all_settings()
+        
         self.is_sending = True
         self.should_stop = False
         self.current_campaign_id = campaign_id
@@ -318,55 +334,79 @@ class SMSSender:
         self.sent_this_hour = 0
         self.hour_start = datetime.now()
 
+        # Configuración dinámica
+        max_per_hour = int(db_settings.get('max_per_hour', 50))
+        min_delay = float(db_settings.get('min_delay', 2))
+        max_delay = float(db_settings.get('max_delay', 5))
+        pause_every = int(db_settings.get('pause_every', 20))
+        pause_duration = int(db_settings.get('pause_duration', 300))
+
         messages_sent = 0
         messages_failed = 0
         messages_in_batch = 0
+        failed_queue = []
 
+        # Primera pasada
         for msg in messages:
             if self.should_stop:
                 break
 
-            # Verificar límite horario
-            if not self._check_hourly_limit():
-                self._wait_for_hourly_limit()
+            # Límite horario
+            if self.sent_this_hour >= max_per_hour:
+                print("Límite horario alcanzado, esperando...")
+                time.sleep(60)
+                continue
 
-            # Enviar mensaje
             success, result = self._send_with_retry(msg['phone'], msg['body'])
 
             if success:
                 messages_sent += 1
                 self.sent_this_hour += 1
             else:
+                failed_queue.append(msg)
                 messages_failed += 1
 
-            # Callback de progreso
             if self.message_callback:
                 self.message_callback(msg['id'], 'sent' if success else 'failed', result)
 
-            # Actualizar en base de datos
             from database import update_message_status
             update_message_status(msg['id'], 'sent' if success else 'failed', result if not success else None)
 
-            # Pausa anti-bloqueo
-            messages_in_batch += 1
+            if not self.should_stop:
+                # Pausa por batch
+                messages_in_batch += 1
+                if messages_in_batch >= pause_every:
+                    time.sleep(pause_duration)
+                    messages_in_batch = 0
+                else:
+                    delay = random.uniform(min_delay, max_delay)
+                    time.sleep(delay)
 
-            if messages_in_batch >= RATE_LIMIT['pause_every']:
-                # Pausa larga cada X mensajes
-                if not self.should_stop:
-                    time.sleep(RATE_LIMIT['pause_duration'])
-                messages_in_batch = 0
-            else:
-                # Delay aleatorio entre mensajes
-                if not self.should_stop:
-                    time.sleep(self._get_random_delay())
+        # Segunda pasada: Reintento de fallidos al final
+        if failed_queue and not self.should_stop:
+            print("Iniciando reintentos...")
+            time.sleep(5)
+            for msg in failed_queue:
+                if self.should_stop: break
+                
+                success, result = self.send_sms_alternative(msg['phone'], msg['body'])
+                if success:
+                    messages_sent += 1
+                    messages_failed -= 1
+                
+                if self.message_callback:
+                    self.message_callback(msg['id'], 'sent' if success else 'failed', f"REINTENTO: {result}")
+                
+                from database import update_message_status
+                update_message_status(msg['id'], 'sent' if success else 'failed', result if not success else None)
+                
+                time.sleep(random.uniform(min_delay, max_delay))
 
-        # Actualizar estadísticas de campaña
         from database import update_campaign_stats
         update_campaign_stats(campaign_id)
 
         self.is_sending = False
 
-        # Callback de finalización
         if self.complete_callback and not self.should_stop:
             self.complete_callback(campaign_id, messages_sent, messages_failed)
 

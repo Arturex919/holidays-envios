@@ -222,6 +222,53 @@ def stop_campaign(campaign_id):
     conn.commit()
     conn.close()
 
-# Inicializar base de datos al importar
+def get_setting(key, default=None):
+    """Obtener un valor de configuración"""
+    conn = get_connection()
+    cursor = conn.cursor()
+
+    cursor.execute('SELECT value FROM settings WHERE key = ?', (key,))
+    row = cursor.fetchone()
+
+    conn.close()
+    return row['value'] if row else default
+
+def update_setting(key, value):
+    """Actualizar un valor de configuración"""
+    conn = get_connection()
+    cursor = conn.cursor()
+
+    cursor.execute('''
+        INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)
+    ''', (key, str(value)))
+
+    conn.commit()
+    conn.close()
+
+def get_all_settings():
+    """Obtener todas las configuraciones"""
+    conn = get_connection()
+    cursor = conn.cursor()
+
+    cursor.execute('SELECT * FROM settings')
+    rows = cursor.fetchall()
+
+    conn.close()
+    return {row['key']: row['value'] for row in rows}
+
+# Inicializar base de datos y configuraciones por defecto
 if not os.path.exists(DATABASE_PATH):
+    init_database()
+    # Valores por defecto
+    defaults = {
+        'min_delay': '2',
+        'max_delay': '5',
+        'max_per_hour': '50',
+        'pause_every': '20',
+        'pause_duration': '300',
+        'adb_path': r'C:\platform-tools\adb.exe'
+    }
+    for k, v in defaults.items():
+        update_setting(k, v)
+else:
     init_database()
